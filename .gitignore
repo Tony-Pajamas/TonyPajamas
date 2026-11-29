@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Machine-local shell additions (never committed; lives in $HOME)
+.tp_local

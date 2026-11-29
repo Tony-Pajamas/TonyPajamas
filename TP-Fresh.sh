@@ -9,6 +9,9 @@
 #   ./TP-Fresh.sh          full setup: tool check, rc files, folders
 #   ./TP-Fresh.sh --rc     only redeploy rc files (used by tp-update)
 #   ./TP-Fresh.sh --check  only run the tool check
+#   --user <name>         set up that user's rc files and folders instead
+#                          of your own (run as root), e.g.
+#                          ./TP-Fresh.sh --rc --user tp
 #
 # Author: Tony Pajamas
 # Date: 2026
@@ -21,6 +24,11 @@ set -uo pipefail
 
 # The repo is wherever this script lives; the rc files are pointed at it.
 TP_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+# Whose shell gets set up. --user changes these.
+TARGET_USER="$(id -un)"
+TARGET_HOME="$HOME"
+TARGET_OWNER=""   # user:group to chown new files to; empty = current user
 
 case "$(uname -s)" in
 	Darwin) OS="macos" ;;
@@ -142,6 +150,13 @@ function deploy_file {
 		return 1
 	fi
 
+	# Never write through a symlink: as root in another user's home that
+	# could overwrite any file on the box.
+	if [ -L "$dest" ]; then
+		sprint - "$dest: is a symlink, skipped"
+		return 1
+	fi
+
 	tmp="$(mktemp)" || return 1
 	sed "s|^TP_HOME=.*|TP_HOME=\"$TP_HOME\"|" "$src" > "$tmp"
 
@@ -159,6 +174,7 @@ function deploy_file {
 
 	# cat into place (not mv) so the file keeps its owner and mode.
 	cat "$tmp" > "$dest" && rm -f "$tmp"
+	[ -n "$TARGET_OWNER" ] && chown "$TARGET_OWNER" "$dest"
 	sprint + "$dest: deployed from $src"
 }
 
@@ -166,13 +182,13 @@ function deploy_rc {
 	section "RC Files"
 
 	if command -v zsh >/dev/null 2>&1; then
-		deploy_file "$TP_HOME/zshrc" "$HOME/.zshrc"
+		deploy_file "$TP_HOME/zshrc" "$TARGET_HOME/.zshrc"
 	else
 		sprint - "zsh not installed: skipped ~/.zshrc"
 	fi
 
 	if command -v bash >/dev/null 2>&1; then
-		deploy_file "$TP_HOME/bashrc" "$HOME/.bashrc"
+		deploy_file "$TP_HOME/bashrc" "$TARGET_HOME/.bashrc"
 	else
 		sprint - "bash not installed: skipped ~/.bashrc"
 	fi
@@ -182,15 +198,53 @@ function make_dirs {
 	section "TP Folders"
 
 	local d
-	for d in "$HOME/Works" "$HOME/Works/Mains"; do
-		if [ -d "$d" ]; then
+	for d in "$TARGET_HOME/Works" "$TARGET_HOME/Works/Mains"; do
+		if [ -L "$d" ]; then
+			sprint - "$d: is a symlink, skipped"
+		elif [ -d "$d" ]; then
 			sprint + "$d: exists"
-		elif mkdir -p "$d"; then
+		elif mkdir "$d"; then
+			[ -n "$TARGET_OWNER" ] && chown "$TARGET_OWNER" "$d"
 			sprint + "$d: created"
 		else
 			sprint - "$d: could not create"
 		fi
 	done
+}
+
+# set_target_user <name> - point setup at another user's home
+function set_target_user {
+	local u="$1" home=""
+
+	case "$u" in
+		""|-*|*[!A-Za-z0-9._-]*)
+			sprint - "Invalid username: '$u'"
+			exit 1
+			;;
+	esac
+
+	if [ "$OS" = "macos" ]; then
+		home="$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+	else
+		home="$(getent passwd "$u" | cut -d: -f6)"
+	fi
+
+	if [ -z "$home" ] || [ ! -d "$home" ]; then
+		sprint - "User '$u' not found, or has no home directory"
+		exit 1
+	fi
+
+	# Your own user needs no root and no chown.
+	[ "$u" = "$(id -un)" ] && return 0
+
+	if [ "$(id -u)" -ne 0 ]; then
+		sprint - "--user $u needs root. Please re-run with sudo or as root."
+		exit 1
+	fi
+
+	TARGET_USER="$u"
+	TARGET_HOME="$home"
+	TARGET_OWNER="$u:$(id -gn "$u")"
 }
 
 function usage {
@@ -199,24 +253,32 @@ function usage {
 
 ########## Main ##########
 
-MODE="full"
-case "${1:-}" in
-	"")         MODE="full" ;;
-	--rc)       MODE="rc" ;;
-	--check)    MODE="check" ;;
-	-h|--help)  usage; exit 0 ;;
-	*)          sprint - "Unknown option: $1"; usage; exit 1 ;;
-esac
-
 if [ "$OS" = "unknown" ]; then
 	sprint - "Unsupported OS: $(uname -s). Debian-family Linux or macOS only."
 	exit 1
 fi
 
-if [ "$OS" = "linux" ] && [ "$(id -u)" -ne 0 ]; then
-	sprint - "This script must be run as root. Please re-run with sudo or as root."
-	exit 1
-fi
+MODE="full"
+USER_ARG=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--rc)       MODE="rc" ;;
+		--check)    MODE="check" ;;
+		-u|--user)
+			if [ $# -lt 2 ]; then
+				sprint - "--user needs a username"
+				exit 1
+			fi
+			USER_ARG="$2"
+			shift
+			;;
+		-h|--help)  usage; exit 0 ;;
+		*)          sprint - "Unknown option: $1"; usage; exit 1 ;;
+	esac
+	shift
+done
+
+[ -n "$USER_ARG" ] && set_target_user "$USER_ARG"
 
 if [ "$OS" = "linux" ] && ! command -v apt-get >/dev/null 2>&1; then
 	sprint ! "apt-get not found: install commands below assume a Debian-family system"
@@ -230,11 +292,15 @@ case "$MODE" in
 		deploy_rc
 		;;
 	full)
-		sprint ? "TP-Fresh: $OS, repo at $TP_HOME"
+		sprint ? "TP-Fresh: $OS, repo at $TP_HOME, setting up $TARGET_USER ($TARGET_HOME)"
 		check_tools
 		deploy_rc
 		make_dirs
 		echo ""
-		sprint + "COMPLETE: run 'exec zsh' (or 'source ~/.zshrc') to load the new config"
+		if [ -n "$TARGET_OWNER" ]; then
+			sprint + "COMPLETE: log in as $TARGET_USER (e.g. 'su - $TARGET_USER') to load the new config"
+		else
+			sprint + "COMPLETE: run 'exec zsh' (or 'source ~/.zshrc') to load the new config"
+		fi
 		;;
 esac

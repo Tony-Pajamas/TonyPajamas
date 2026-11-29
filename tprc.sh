@@ -106,8 +106,13 @@ tp_ip() {
 ########################################
 
 # tp-update - pull the latest repo, redeploy rc files, reload this shell
+# A regular user pulls a root-owned repo (e.g. /opt/TonyPajamas) through sudo.
 tp-update() {
-    git -C "$TP_HOME" pull --ff-only || return
+    if [ -w "$TP_HOME/.git" ]; then
+        git -C "$TP_HOME" pull --ff-only || return
+    else
+        sudo git -C "$TP_HOME" pull --ff-only || return
+    fi
     bash "$TP_HOME/TP-Fresh.sh" --rc || return
     if [ -n "${ZSH_VERSION:-}" ]; then
         source ~/.zshrc
@@ -148,6 +153,42 @@ tp_listeners() {  # $1: public | local
 }
 nsp() { tp_listeners public; }
 nsl() { tp_listeners local; }
+
+# listen [port] - TCP listener, wrapped in rlwrap for line editing if present.
+# Default port 443. Linux nc uses -lvnp; BSD/macOS nc uses -lvn.
+listen() {
+    local port="${1:-443}" pre=""
+    command -v rlwrap >/dev/null 2>&1 && pre="rlwrap"
+    if [ "$(uname -s)" = "Darwin" ]; then
+        $pre nc -lvn "$port"
+    else
+        $pre nc -lvnp "$port"
+    fi
+}
+
+# b64e [text] - base64-encode args, or stdin if none. No line wrapping.
+b64e() {
+    { [ $# -gt 0 ] && printf '%s' "$*" || cat; } | base64 | tr -d '\n'
+    echo
+}
+
+# b64d [text] - base64-decode args, or stdin if none.
+b64d() {
+    local flag='-d'
+    base64 --help >/dev/null 2>&1 || flag='-D'   # GNU uses -d, BSD uses -D
+    { [ $# -gt 0 ] && printf '%s' "$*" || cat; } | base64 "$flag"
+    echo
+}
+
+# ps-b64 <command> - encode a command for PowerShell -enc (UTF-16LE base64).
+ps-b64() {
+    if [ $# -eq 0 ]; then
+        echo "Usage: ps-b64 <powershell command>"
+        return 1
+    fi
+    printf '%s' "$*" | iconv -t UTF-16LE | base64 | tr -d '\n'
+    echo
+}
 
 
 ########################################

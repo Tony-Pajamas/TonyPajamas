@@ -1,4 +1,5 @@
-
 @echo off
 
-python2 C:\Users\TP\Documents\Works\Mains\SimpleHTTPServerWithUpload.py %1
+REM Run the upload server from this script's folder, passing all args
+REM (port, -m SIZE, -d DIR, ...) straight through.
+python "%~dp0SimpleHTTPServerWithUpload.py" %*
