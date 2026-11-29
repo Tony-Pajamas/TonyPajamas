@@ -137,16 +137,22 @@ tp-prompt() {
 # nsp - TCP listeners reachable off-box (not loopback)
 # nsl - TCP listeners on loopback only
 # Uses ss (iproute2); falls back to lsof where ss is missing (macOS).
+# Piped ss can't see the terminal width and squeezes to 80 columns, so run it
+# with -H (no header) and realign with column -t under our own header.
+tp_ss_table() {
+    { echo 'State Recv-Q Send-Q Local:Port Peer:Port Process'; cat; } |
+        if command -v column >/dev/null 2>&1; then column -t; else cat; fi
+}
 ns() {
     if command -v ss >/dev/null 2>&1; then
-        command ss -antp | grep --color=always -e '^' -e 'LISTEN' | GREP_COLORS='mt=01;32' grep --color=always -e '^' -e 'ESTAB'
+        command ss -Hantp | tp_ss_table | grep --color=always -e '^' -e 'LISTEN' | GREP_COLORS='mt=01;32' grep --color=always -e '^' -e 'ESTAB'
     else
         command lsof -nP -iTCP | grep --color=always -e '^' -e 'LISTEN' | GREP_COLORS='mt=01;32' grep --color=always -e '^' -e 'ESTABLISHED'
     fi
 }
 tp_listeners() {  # $1: public | local
     if command -v ss >/dev/null 2>&1; then
-        command ss -ltnp | awk -v want="$1" 'NR == 1 {print; next} {lo = ($4 ~ /^(127\.|\[::1\]|\[::ffff:127\.)/)} (want == "local") == lo'
+        command ss -Hltnp | awk -v want="$1" '{lo = ($4 ~ /^(127\.|\[::1\]|\[::ffff:127\.)/)} (want == "local") == lo' | tp_ss_table
     else
         command lsof -nP -iTCP -sTCP:LISTEN | awk -v want="$1" 'NR == 1 {print; next} {lo = ($9 ~ /^(127\.|\[::1\]|localhost)/)} (want == "local") == lo'
     fi | grep --color=always -e '^' -e 'LISTEN'
