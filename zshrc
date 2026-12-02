@@ -84,7 +84,8 @@ if [ -n "$force_color_prompt" ]; then
 fi
 
 # PS1 Control
-# Styles 0-4 below. TPrompt, TP_IP / TP_IPS and tp-prompt come from tprc.sh;
+# Styles 0-5 below, or "off" to keep the shell's own prompt (set it in
+# ~/.tp_local). TPrompt, TP_IP / TP_IPS and tp-prompt come from tprc.sh;
 # tprc.sh applies the saved style when it loads.
 
 # P0 - No IP
@@ -102,8 +103,29 @@ P3=$'%F{%(#.blue.green)}┌──${debian_chroot:+($debian_chroot)──}$(venv_
 # P4 - All IPs + Date (compact separator)
 P4=$'%F{%(#.blue.green)}┌──${debian_chroot:+($debian_chroot)──}$(venv_info)(%B%F{%(#.cyan.blue)}%n%(#.💀.㉿)%m%b%F{%(#.blue.green)})─(%F{reset}${TP_IPS// | /|}%F{%(#.blue.green)})-(%F{reset}%W%F{%(#.blue.green)})-(%F{reset}%t%F{%(#.blue.green)})-[%B%F{reset}%(6~.%-1~/…/%4~.%5~)%b%F{%(#.blue.green)}]\n└─%B%(#.%F{blue}#.%F{blue}$)%b%F{reset} '
 
+# P5 - Mac: (user🔥host) (~/path) >
+P5=$'%F{blue}(%B%F{cyan}%n🔥%m%F{blue}) (%F{cyan}%~%F{blue})%b%F{blue} >%f '
+
 tp_set_prompt() {
     [ "$TP_COLOR" = yes ] || return 0
+    # Remember the shell's own prompt the first time TP replaces it
+    if [ "$TPrompt" = off ]; then
+        if [ -n "${TP_OWN_PROMPT+x}" ]; then
+            PROMPT=$TP_OWN_PROMPT
+            RPROMPT=$TP_OWN_RPROMPT
+        fi
+        return 0
+    fi
+    if [ -z "${TP_OWN_PROMPT+x}" ]; then
+        TP_OWN_PROMPT=$PROMPT
+        TP_OWN_RPROMPT=$RPROMPT
+    fi
+    if [ "$TPrompt" = 5 ]; then
+        PROMPT=$P5
+        RPROMPT=''
+        return 0
+    fi
+    RPROMPT=$'%(?.. %? %F{red}%B⨯%b%F{reset})%(1j. %j %F{yellow}%B⚙%b%F{reset}.)'
     case $TPrompt in
         0) PROMPT=$P0 ;;
         2) PROMPT=$P2 ;;
@@ -115,8 +137,6 @@ tp_set_prompt() {
 
 TP_COLOR=$color_prompt
 if [ "$color_prompt" = yes ]; then
-    RPROMPT=$'%(?.. %? %F{red}%B⨯%b%F{reset})%(1j. %j %F{yellow}%B⚙%b%F{reset}.)'
-
     # enable syntax-highlighting
     tp_zsh_hl=''
     for tp_f in /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
@@ -194,7 +214,7 @@ precmd() {
     print -Pnr -- "$TERM_TITLE"
 
     # Print a new line before the prompt, but only if it is not the first line
-    if [ "$new_line_before_prompt" = yes ]; then
+    if [ "$new_line_before_prompt" = yes ] && [[ $TPrompt != (off|5) ]]; then
 	if [ -z "$_NEW_LINE_BEFORE_PROMPT" ]; then
 	    _NEW_LINE_BEFORE_PROMPT=1
 	else

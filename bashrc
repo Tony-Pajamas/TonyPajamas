@@ -72,12 +72,25 @@ esac
 
 # PS1 Control
 # Same styles as zshrc: 0 no IP | 1 main IP | 2 all IPs | 3 main IP + date | 4 all IPs + date
+# 5 Mac: (user🔥host) (~/path) >
+# "off" keeps the shell's own prompt (set it in ~/.tp_local).
 # TPrompt, TP_IP / TP_IPS and tp-prompt come from tprc.sh; tprc.sh applies
 # the saved style when it loads. PS1 reads $TP_IP live, so it is only
 # rebuilt when the style changes.
-PROMPT_DIRTRIM=5
 tp_set_prompt() {
     [ "$TP_COLOR" = yes ] || return 0
+    # Remember the shell's own prompt the first time TP replaces it
+    if [ "$TPrompt" = off ]; then
+        [ -n "${TP_OWN_PS1+x}" ] && PS1=$TP_OWN_PS1
+        return 0
+    fi
+    [ -z "${TP_OWN_PS1+x}" ] && TP_OWN_PS1=$PS1
+    if [ "$TPrompt" = 5 ]; then
+        PROMPT_DIRTRIM=0
+        PS1="${TP_TITLE}\[\033[0;34m\](\[\033[1;36m\]\u🔥\h\[\033[1;34m\]) (\[\033[1;36m\]\w\[\033[1;34m\])\[\033[0;34m\] >\[\033[0m\] "
+        return 0
+    fi
+    PROMPT_DIRTRIM=5
     local f u sym ip='' date=''
     local r='\[\033[0m\]' b='\[\033[0;1m\]'
     if [ "$EUID" -eq 0 ]; then

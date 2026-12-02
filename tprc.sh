@@ -76,8 +76,10 @@ export LESS_TERMCAP_ue=$'\E[0m'        # reset underline
 #### Prompt Data
 ########################################
 
-# Prompt style is saved in ~/.tp_prompt. Switch with: tp-prompt <0-4>  (or t0-t4)
+# Prompt style is saved in ~/.tp_prompt. Switch with: tp-prompt <0-5|off>  (or t0-t5, toff)
 #   0 no IP | 1 main IP | 2 all IPs | 3 main IP + date | 4 all IPs + date
+#   5 Mac: (user🔥host) (~/path) >
+#   off - leave the prompt alone: the shell keeps its own (put yours in ~/.tp_local)
 TPrompt=$(cat ~/.tp_prompt 2>/dev/null || echo 1)
 
 # IPs shown in the prompt. tp_ip runs before every prompt (zsh precmd,
@@ -121,13 +123,16 @@ tp-update() {
     fi
 }
 
-# tp-prompt <0-4> - switch prompt style now and keep it for new shells
+# tp-prompt <0-5|off> - switch prompt style now and keep it for new shells
 tp-prompt() {
-    if [[ $1 != [0-4] ]]; then
-        echo "Current prompt: $TPrompt"
-        echo "Usage: tp-prompt <0-4>  (0 no IP, 1 main IP, 2 all IPs, 3 main IP + date, 4 all IPs + date)"
-        return 1
-    fi
+    case $1 in
+        [0-5]|off) ;;
+        *)
+            echo "Current prompt: $TPrompt"
+            echo "Usage: tp-prompt <0-5|off>  (0 no IP, 1 main IP, 2 all IPs, 3 main IP + date, 4 all IPs + date, 5 Mac, off keep own prompt)"
+            return 1
+            ;;
+    esac
     TPrompt=$1
     echo "$1" > ~/.tp_prompt
     tp_set_prompt
@@ -211,7 +216,7 @@ if command -v ip >/dev/null 2>&1; then
     alias ipconfig='ip -c -br addr'
     alias ipc='ip -c -br addr'
 fi
-alias public='curl https://checkip.amazonaws.com/'
+alias public='echo "$(curl -s ipinfo.io/ip) | $(curl -s ipinfo.io/region), $(curl -s ipinfo.io/country)"'
 
 # Tools
 alias simple='python3 "$TP_HOME/Mains/SimpleHTTPServerWithUpload.py"'
@@ -224,6 +229,8 @@ alias t1='tp-prompt 1'
 alias t2='tp-prompt 2'
 alias t3='tp-prompt 3'
 alias t4='tp-prompt 4'
+alias t5='tp-prompt 5'
+alias toff='tp-prompt off'
 
 
 ########################################
