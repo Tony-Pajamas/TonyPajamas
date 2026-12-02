@@ -216,7 +216,7 @@ if command -v ip >/dev/null 2>&1; then
     alias ipconfig='ip -c -br addr'
     alias ipc='ip -c -br addr'
 fi
-alias public='echo "$(curl -s ipinfo.io/ip) | $(curl -s ipinfo.io/region), $(curl -s ipinfo.io/country)"'
+alias public='echo "$(curl -s ipinfo.io/ip) | $(curl -s ipinfo.io/region) | $(curl -s ipinfo.io/country)"'
 
 # Tools
 alias simple='python3 "$TP_HOME/Mains/SimpleHTTPServerWithUpload.py"'
