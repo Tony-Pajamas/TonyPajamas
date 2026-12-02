@@ -215,6 +215,9 @@ alias l='ls -CF'
 if command -v ip >/dev/null 2>&1; then
     alias ipconfig='ip -c -br addr'
     alias ipc='ip -c -br addr'
+else
+    # macOS / BSD: no iproute2 (leave the native macOS ipconfig alone)
+    alias ipc='ifconfig | grep inet | grep -v inet6'
 fi
 alias public='echo "$(curl -s https://ipinfo.io/ip) | $(curl -s https://ipinfo.io/region) | $(curl -s https://ipinfo.io/country)"'
 
